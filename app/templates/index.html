@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>边缘镜像缓存节点</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>边缘节点镜像缓存</h1>
+      <p class="sub">断网前预取容器镜像 · 共用层只复制一次 · 保留镜像防回收</p>
+    </div>
+    <div class="statusline">
+      <span id="conn" class="pill pill-idle">连接中…</span>
+      <span id="clock" class="muted"></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel quota-panel">
+      <div class="panel-head">
+        <h2>磁盘占用</h2>
+        <span class="muted" id="quota-detail">--</span>
+      </div>
+      <div class="meter" aria-label="磁盘配额使用">
+        <div class="meter-fill" id="quota-fill"></div>
+        <div class="meter-reserved" id="quota-reserved"></div>
+      </div>
+      <div class="legend">
+        <span><i class="dot dot-complete"></i>完整层 <b id="stat-complete">--</b></span>
+        <span><i class="dot dot-reserved"></i>在途预留 <b id="stat-reserved">--</b></span>
+        <span><i class="dot dot-free"></i>余量 <b id="stat-free">--</b></span>
+        <span class="muted">配额 <b id="stat-quota">--</b></span>
+      </div>
+      <div class="metrics">
+        <div><span class="muted">当前齐备镜像</span><b id="stat-complete-images">--</b></div>
+        <div><span class="muted">进行中工单</span><b id="stat-active-orders">--</b></div>
+        <div><span class="muted">已复制层</span><b id="stat-complete-layers">--</b></div>
+        <div><span class="muted">复制中/暂停层</span><b id="stat-busy-layers">--</b></div>
+      </div>
+      <p class="complete-images" id="complete-images">暂无齐备镜像</p>
+    </section>
+
+    <div id="banner" class="banner hidden" role="status"></div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>镜像清单</h2>
+        <span class="muted">各层摘要与大小；拉取可并发，共用层仅复制一次</span>
+      </div>
+      <div id="images" class="image-grid">
+        <p class="muted">加载中…</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>复制中的层</h2>
+        <span class="muted">可暂停写入并手动放行</span>
+      </div>
+      <div id="active-layers" class="layer-list">
+        <p class="muted">当前没有正在复制的层</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>拉取工单</h2>
+        <span class="muted">全部层齐备后工单完成</span>
+      </div>
+      <div id="orders" class="order-list">
+        <p class="muted">暂无工单</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>事件</h2>
+      </div>
+      <ul id="activity" class="activity">
+        <li class="muted">暂无事件</li>
+      </ul>
+    </section>
+  </main>
+
+  <template id="image-template">
+    <article class="image-card">
+      <header>
+        <div>
+          <h3 class="image-name"></h3>
+          <p class="image-desc muted"></p>
+        </div>
+        <span class="badge"></span>
+      </header>
+      <div class="progress"><div class="progress-fill"></div></div>
+      <p class="image-summary muted"></p>
+      <ul class="layer-rows"></ul>
+      <div class="card-actions"></div>
+    </article>
+  </template>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

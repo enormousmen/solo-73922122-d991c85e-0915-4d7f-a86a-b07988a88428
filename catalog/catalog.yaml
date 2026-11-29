@@ -1,0 +1,91 @@
+version: 1
+generated_by: scripts/generate_catalog.py
+layers:
+  base-debian:
+    digest: sha256:5ee537e77c7d62a783f17d97a9b87b6f8cc5cf753bc2cb9c98d3f507e9961614
+    size_bytes: 2097152
+    source: layers/base-debian.layer.bin
+    description: Debian slim 根文件系统
+  runtime-python:
+    digest: sha256:18a2ebb0edb1d69fce7339138b4e5522dc1604575b5baabb2cd3d99b73b90f3e
+    size_bytes: 3145728
+    source: layers/runtime-python.layer.bin
+    description: Python 3.11 运行时
+  libs-openssl:
+    digest: sha256:5aa3d2b1fbc78e41ecd5c32fa17b7b7282fc4280b05831ba6e00e267531f7cda
+    size_bytes: 1048576
+    source: layers/libs-openssl.layer.bin
+    description: OpenSSL 共享库
+  libs-sqlite:
+    digest: sha256:6ee4d4cecedc3e1c3b0eb81ba7e68b260289131cf44317f6ba056712d62ffe47
+    size_bytes: 1048576
+    source: layers/libs-sqlite.layer.bin
+    description: SQLite 共享库
+  app-web:
+    digest: sha256:08cb2713bdb451e310e44a4b8b297e680c5b5411c5711c6f45d6e80cb8b6b6c2
+    size_bytes: 2097152
+    source: layers/app-web.layer.bin
+    description: Web 应用代码
+  app-worker:
+    digest: sha256:e7f2320681a450fe230fb5b0b51cab31e6be262ac910777109ae1d8ec2265dfe
+    size_bytes: 2097152
+    source: layers/app-worker.layer.bin
+    description: 后台任务代码
+  assets-ui:
+    digest: sha256:6ab974e9fde7925fa29ed262c9943662519dbb0134da2b67685f85d5019dc7b4
+    size_bytes: 3145728
+    source: layers/assets-ui.layer.bin
+    description: 前端静态资源
+  model-weights:
+    digest: sha256:8712865f5a2b8a714e1ee7e2743e424ada1ef74959d147ad732ba8183bfea8a2
+    size_bytes: 4194304
+    source: layers/model-weights.layer.bin
+    description: 推理模型权重
+  metrics-agent:
+    digest: sha256:ce5e673527703c0ca62656b780ad2e12a7ff6d3c7298f4536084623dd36e6b04
+    size_bytes: 1048576
+    source: layers/metrics-agent.layer.bin
+    description: 监控采集代理
+images:
+- name: gateway:1.4
+  layers:
+  - base-debian
+  - runtime-python
+  - libs-openssl
+  - app-web
+  description: 反向代理网关
+- name: api-server:2.1
+  layers:
+  - base-debian
+  - runtime-python
+  - libs-openssl
+  - libs-sqlite
+  - app-web
+  description: 主 API 服务
+- name: worker:0.9
+  layers:
+  - base-debian
+  - runtime-python
+  - libs-sqlite
+  - app-worker
+  description: 异步任务处理
+- name: console:3.0
+  layers:
+  - base-debian
+  - runtime-python
+  - assets-ui
+  - app-web
+  description: 管理控制台
+- name: inference:1.2
+  layers:
+  - base-debian
+  - runtime-python
+  - model-weights
+  - libs-openssl
+  description: 离线推理服务
+- name: monitor:0.4
+  layers:
+  - base-debian
+  - metrics-agent
+  - libs-openssl
+  description: 边缘监控采集

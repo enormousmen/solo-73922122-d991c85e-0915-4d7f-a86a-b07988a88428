@@ -1,0 +1,30 @@
+services:
+  edge-cache:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: edge-layer-cache:latest
+    container_name: edge-layer-cache
+    restart: unless-stopped
+    ports:
+      - "${CACHE_PORT:-8080}:8080"
+    environment:
+      # Total bytes the cache may occupy, complete plus in-flight reservations.
+      CACHE_QUOTA_BYTES: "${CACHE_QUOTA_BYTES:-64MiB}"
+      CACHE_DATA_DIR: /data
+      CACHE_CATALOG: /app/catalog/catalog.yaml
+      COPY_CHUNK_BYTES: "${COPY_CHUNK_BYTES:-512KiB}"
+      COPY_DELAY_MS: "${COPY_DELAY_MS:-40}"
+      MAX_ORDERS: "${MAX_ORDERS:-30}"
+    volumes:
+      # Cache payloads live outside the container so restarts keep layers.
+      - cache-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  cache-data:
