@@ -267,6 +267,76 @@ button.primary:hover:not(:disabled) { background: #367ee8; }
 button.warn { background: #3a2f14; border-color: #6b5520; color: #ffd479; }
 button.danger { background: #3a1c1c; border-color: #6b2a2a; color: #ffb4b4; }
 
+/* export panel */
+.export-controls {
+  display: flex;
+  gap: 14px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.export-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.export-controls input {
+  font: inherit;
+  color: var(--text);
+  background: #0b0f15;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 10px;
+  width: 220px;
+}
+.export-controls input:focus { outline: none; border-color: var(--accent); }
+#export-selection { margin: 10px 0 0; }
+.export-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.export-item {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.export-item header { display: flex; gap: 10px; align-items: center; }
+.export-item code { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.export-status {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+.export-status.writing { color: var(--accent); border-color: #2c4a72; }
+.export-status.ready { color: var(--ok); border-color: #2c5b45; }
+.export-status.failed { color: var(--danger); border-color: #5e2f2f; }
+.drive-line { color: #c3cfdf; }
+.export-downloads { display: flex; gap: 8px; flex-wrap: wrap; }
+a.dl {
+  font-size: 12px;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--accent-2);
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  padding: 6px 12px;
+}
+a.dl:hover { background: #367ee8; }
+.export-error { color: var(--danger); font-size: 11px; }
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
 /* active layers */
 .layer-list { display: flex; flex-direction: column; gap: 10px; }
 .layer-item {

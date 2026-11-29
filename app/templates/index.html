@@ -45,6 +45,26 @@
 
     <div id="banner" class="banner hidden" role="status"></div>
 
+    <section class="panel" id="export-panel">
+      <div class="panel-head">
+        <h2>U盘分装（双盘）</h2>
+        <span class="muted">在下方勾选至少两个齐备镜像；同一镜像的层随同一盘交接，同盘共用层只存一份</span>
+      </div>
+      <div class="export-controls">
+        <label>盘 A 字节上限
+          <input id="limit-a" type="text" placeholder="如 16GiB 或 17179869184">
+        </label>
+        <label>盘 B 字节上限
+          <input id="limit-b" type="text" placeholder="如 16GiB">
+        </label>
+        <button id="export-create" class="primary">规划并写包</button>
+      </div>
+      <p class="muted" id="export-selection">尚未选择分装镜像</p>
+      <div id="exports" class="export-list">
+        <p class="muted">暂无分装任务</p>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="panel-head">
         <h2>镜像清单</h2>

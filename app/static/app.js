@@ -7,6 +7,8 @@ const state = {
   snapshot: null,
   busyActions: new Set(),
   timer: null,
+  // Images ticked for the two-drive USB export (names persist across polls).
+  selected: new Set(),
 };
 
 function fmtBytes(value) {
@@ -89,8 +91,8 @@ async function act(key, fn) {
     banner("");
   } catch (err) {
     let text = err.message;
-    if (err.details) {
-      const d = err.details;
+    const d = err.details;
+    if (d && typeof d.required_bytes === "number") {
       text += `（需要 ${fmtBytes(d.required_bytes)}，可用 ${fmtBytes(d.free_bytes)}` +
         `，可回收 ${fmtBytes(d.reclaimable_bytes)}，缺口 ${fmtBytes(d.shortfall_bytes)}）`;
     }
@@ -124,6 +126,8 @@ function render(snapshot) {
   renderActiveLayers(snapshot);
   renderOrders(snapshot);
   renderActivity(snapshot);
+  renderSelection(snapshot);
+  renderExports(snapshot);
 }
 
 function renderQuota(snapshot) {
@@ -247,6 +251,24 @@ function renderImages(snapshot) {
       }))
     );
     actions.appendChild(retainBtn);
+
+    const checkLabel = document.createElement("label");
+    checkLabel.className = "check";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = state.selected.has(image.name);
+    checkbox.disabled = !image.complete;
+    checkbox.title = image.complete ? "勾选后参与双盘分装" : "镜像未齐备，不能分装";
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) {
+        state.selected.add(image.name);
+      } else {
+        state.selected.delete(image.name);
+      }
+      if (state.snapshot) renderSelection(state.snapshot);
+    });
+    checkLabel.append(checkbox, document.createTextNode("分装"));
+    actions.appendChild(checkLabel);
 
     grid.appendChild(node);
   }
@@ -419,7 +441,130 @@ function renderActivity(snapshot) {
   }
 }
 
+function renderSelection(snapshot) {
+  // Drop selections whose image is no longer complete.
+  const complete = new Set(snapshot.images.filter((i) => i.complete).map((i) => i.name));
+  for (const name of [...state.selected]) {
+    if (!complete.has(name)) state.selected.delete(name);
+  }
+  const el = $("#export-selection");
+  if (!state.selected.size) {
+    el.textContent = "尚未选择分装镜像（在下方齐备镜像卡片上勾选“分装”，至少两个）";
+    return;
+  }
+  const chosen = snapshot.images.filter((i) => state.selected.has(i.name));
+  const seen = new Set();
+  let bytes = 0;
+  for (const image of chosen) {
+    for (const layer of image.layers) {
+      if (!seen.has(layer.digest)) {
+        seen.add(layer.digest);
+        bytes += layer.size_bytes;
+      }
+    }
+  }
+  let text = `已选 ${chosen.length} 个镜像：${chosen.map((i) => i.name).join(" · ")}` +
+    `；去重后 ${seen.size} 层 / ${fmtBytes(bytes)}（未含清单与填充）`;
+  if (chosen.length < 2) text += "；至少再选 1 个";
+  el.textContent = text;
+}
+
+function exportStatusLabel(status) {
+  return { writing: "写包中", ready: "两包齐备", failed: "失败" }[status] || status;
+}
+
+function renderExports(snapshot) {
+  const container = $("#exports");
+  container.innerHTML = "";
+  const jobs = snapshot.exports || [];
+  if (!jobs.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "暂无分装任务";
+    container.appendChild(p);
+    return;
+  }
+  for (const job of jobs) {
+    const item = document.createElement("div");
+    item.className = "export-item";
+
+    const header = document.createElement("header");
+    const id = document.createElement("code");
+    id.textContent = job.id;
+    const status = document.createElement("span");
+    status.className = `export-status ${job.status}`;
+    status.textContent = exportStatusLabel(job.status);
+    const time = document.createElement("span");
+    time.className = "muted";
+    time.textContent = fmtTime(job.created_at);
+    header.append(id, status, time);
+    item.appendChild(header);
+
+    for (const drive of ["a", "b"]) {
+      const pkg = job.packages[drive];
+      const line = document.createElement("div");
+      line.className = "drive-line";
+      line.textContent =
+        `盘${drive.toUpperCase()}：${pkg.images.join("、")} → ` +
+        `${fmtBytes(pkg.size_bytes)} / 上限 ${fmtBytes(pkg.limit_bytes)} · ${pkg.layer_count} 层`;
+      item.appendChild(line);
+    }
+
+    if (job.status === "ready") {
+      const row = document.createElement("div");
+      row.className = "export-downloads";
+      for (const drive of ["a", "b"]) {
+        const link = document.createElement("a");
+        link.className = "dl";
+        link.href = `/api/exports/${job.id}/packages/${drive}`;
+        link.textContent = `下载盘${drive.toUpperCase()}包（${fmtBytes(job.packages[drive].size_bytes)}）`;
+        row.appendChild(link);
+      }
+      item.appendChild(row);
+    }
+    if (job.error) {
+      const err = document.createElement("div");
+      err.className = "export-error";
+      err.textContent = `${job.error}（两包均不交付）`;
+      item.appendChild(err);
+    }
+    container.appendChild(item);
+  }
+}
+
+async function createExport() {
+  const key = "export:create";
+  if (state.busyActions.has(key)) return;
+  const images = (state.snapshot ? state.snapshot.images : [])
+    .filter((i) => state.selected.has(i.name))
+    .map((i) => i.name);
+  state.busyActions.add(key);
+  render(state.snapshot);
+  try {
+    const job = await api("/api/exports", {
+      method: "POST",
+      body: JSON.stringify({
+        images,
+        limit_a: $("#limit-a").value.trim(),
+        limit_b: $("#limit-b").value.trim(),
+      }),
+    });
+    banner(
+      `分装单 ${job.id} 已受理：盘A ${fmtBytes(job.packages.a.size_bytes)}、` +
+      `盘B ${fmtBytes(job.packages.b.size_bytes)}，正在写包…`,
+      "info"
+    );
+    state.selected.clear();
+  } catch (err) {
+    banner(err.message, "error");
+  } finally {
+    state.busyActions.delete(key);
+    await refresh();
+  }
+}
+
 function start() {
+  $("#export-create").addEventListener("click", createExport);
   refresh();
   state.timer = setInterval(refresh, POLL_MS);
 }

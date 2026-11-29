@@ -593,6 +593,44 @@ class CacheManager:
             return self._image_state_locked(image)
 
     # ------------------------------------------------------------------
+    # export support (used by app.export)
+    # ------------------------------------------------------------------
+    def log_activity(self, level: str, message: str) -> None:
+        """Append an entry to the activity feed from outside the manager."""
+        with self._lock:
+            self._log_locked(level, message)
+
+    def require_complete_images(self, names: list[str]) -> list[ImageSpec]:
+        """Return the catalog images, ensuring every one is fully cached."""
+        with self._lock:
+            images: list[ImageSpec] = []
+            for name in names:
+                image = self.catalog.images.get(name)
+                if image is None:
+                    raise NotFound(f"未知镜像：{name}")
+                if not self._image_complete_locked(image):
+                    raise Conflict(f"镜像 {name} 未齐备，不能分装")
+                images.append(image)
+            return images
+
+    def open_cached_layer(self, digest: str) -> Any:
+        """Open the cached layer payload for reading, or ``None``.
+
+        ``None`` means the layer is not complete (any more).  Once the file
+        is open its bytes stay readable even if the layer is reclaimed
+        concurrently, so a reclaim only fails layers not yet opened.
+        """
+        with self._lock:
+            rt = self._layers.get(digest)
+            if rt is None or not rt.complete:
+                return None
+            path = self._final_path(digest)
+        try:
+            return open(path, "rb")
+        except OSError:
+            return None
+
+    # ------------------------------------------------------------------
     # internals (called with lock held)
     # ------------------------------------------------------------------
     def _start_job_locked(self, rt: LayerRuntime) -> LayerJob:

@@ -20,6 +20,15 @@
 | 取消一单，其余照常 | 取消只释放本单引用；仍有引用的层继续复制 |
 | 复制中的层失去最后一单时停写并清临时文件才释放空间 | 停写 → 删除 `.part` → 释放预留 |
 | 网页显示磁盘占用与当前齐备镜像 | 顶部配额条、完整层/在途/余量、齐备镜像列表 |
+| 勾选至少两个齐备镜像、填两盘字节上限 | 分装面板 + `POST /api/exports`；未齐备镜像不可勾选 |
+| 镜像不拆盘、每盘至少一个镜像 | 分装按镜像整体分配到盘 A / 盘 B |
+| 未压缩 tar 内含清单与缓存层 | `manifest.json`（镜像与层摘要）+ `layers/<digest>.layer`，USTAR 格式 |
+| 同盘共用的层只存一份 | 每盘 tar 内层按 digest 去重；跨盘各自自带 |
+| 按含清单和填充的成品大小判断能否装下 | tar 尺寸模型精确到 512 B 块与 10 KiB 记录填充，与实测文件大小一致 |
+| 选两包合计最小的分法，只为该分法写包 | 枚举 2^(n-1) 种分法取合计最小，平局取先出现者 |
+| 写包时仍可拉取、可回收无关层 | 导出在后台线程写包，不持有缓存锁；源层不加保护 |
+| 装不下 / 写入失败 / 源层入包前被回收 | 装不下同步返回 507；写包期失败记入分装单；均清理半成品，两包都不交付 |
+| 两包都写齐才开放下载 | `GET /api/exports/<id>/packages/<a|b>` 仅在 ready 后可用 |
 | Docker Compose 启动 | `docker-compose.yml` + `Dockerfile` |
 
 ## 运行
@@ -60,16 +69,23 @@ CACHE_QUOTA_BYTES=64MiB CACHE_DATA_DIR=./data .venv/bin/python -m app.main
 
 ## 接口
 
-- `GET /api/state` — 配额、镜像、层、工单、事件快照
+- `GET /api/state` — 配额、镜像、层、工单、事件、分装单快照
 - `GET /api/health`
 - `POST /api/pulls` `{"image": "gateway:1.4"}`
 - `POST /api/pulls/<order_id>/cancel`
 - `POST /api/layers/<digest>/pause` `{"after_bytes": 1048576}`（省略则写完当前块后暂停）
 - `POST /api/layers/<digest>/resume`
 - `POST /api/images/<name>/retain` `{"retain": true}`
+- `GET /api/exports` — 分装单列表
+- `POST /api/exports` `{"images": ["gateway:1.4", "monitor:0.4"], "limit_a": "16GiB", "limit_b": 17179869184}`
+- `GET /api/exports/<export_id>/packages/<a|b>` — 下载对应盘的 tar 包（两包写齐后才可用）
 
-状态码：`404` 未知对象，`409` 状态冲突，`507` 配额不足（响应含
-`required_bytes` / `free_bytes` / `reclaimable_bytes` / `shortfall_bytes`）。
+分装产物写在 `CACHE_DATA_DIR/exports/`（已在 Compose 卷内），先写 `.part` 再原子改名；
+服务重启时未交付的遗留产物会被清理。
+
+状态码：`404` 未知对象，`409` 状态冲突，`507` 配额不足或分装装不下（拉取的响应含
+`required_bytes` / `free_bytes` / `reclaimable_bytes` / `shortfall_bytes`；分装的响应含
+`packages.a/b` 的 `size_bytes` / `limit_bytes` / `overflow_bytes`）。
 
 ## 目录
 

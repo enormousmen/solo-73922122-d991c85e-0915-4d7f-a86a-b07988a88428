@@ -5,11 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_file
 
 from .cache import CacheManager, Conflict, NotFound, PullRejected
 from .catalog import Catalog, CatalogError
-from .config import Settings
+from .config import Settings, parse_size
+from .export import ExportManager, ExportRejected, ExportValidation
 
 
 def create_app(
@@ -29,7 +30,9 @@ def create_app(
     if manager is None:
         catalog = catalog or Catalog.load(settings.catalog_path)
         manager = CacheManager(catalog, settings)
+    exports = ExportManager(manager)
     app.extensions["cache_manager"] = manager
+    app.extensions["export_manager"] = exports
     app.extensions["settings"] = settings
 
     def conflict(message: str, status: int = 409):
@@ -45,6 +48,14 @@ def create_app(
 
     @app.errorhandler(PullRejected)
     def _rejected(exc: PullRejected):
+        return jsonify({"error": str(exc), "details": exc.details}), 507
+
+    @app.errorhandler(ExportValidation)
+    def _export_validation(exc: ExportValidation):
+        return conflict(str(exc), 400)
+
+    @app.errorhandler(ExportRejected)
+    def _export_rejected(exc: ExportRejected):
         return jsonify({"error": str(exc), "details": exc.details}), 507
 
     @app.errorhandler(CatalogError)
@@ -69,7 +80,9 @@ def create_app(
 
     @app.get("/api/state")
     def state():
-        return jsonify(manager.state())
+        snapshot = manager.state()
+        snapshot["exports"] = exports.state()
+        return jsonify(snapshot)
 
     @app.post("/api/pulls")
     def create_pull():
@@ -105,5 +118,24 @@ def create_app(
         if not isinstance(retain, bool):
             return conflict("retain 必须是布尔值", 400)
         return jsonify(manager.set_retained(name, retain))
+
+    @app.get("/api/exports")
+    def list_exports():
+        return jsonify({"exports": exports.state()})
+
+    @app.post("/api/exports")
+    def create_export():
+        data = body()
+        try:
+            limit_a = parse_size(data.get("limit_a"))
+            limit_b = parse_size(data.get("limit_b"))
+        except ValueError as exc:
+            return conflict(f"盘上限无效：{exc}", 400)
+        return jsonify(exports.create(data.get("images"), limit_a, limit_b)), 201
+
+    @app.get("/api/exports/<export_id>/packages/<drive>")
+    def download_package(export_id: str, drive: str):
+        path, download_name = exports.package_file(export_id, drive)
+        return send_file(path, as_attachment=True, download_name=download_name)
 
     return app
